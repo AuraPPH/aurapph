@@ -62,3 +62,28 @@ test('clots and specular pooling sheen activate at high blood volumes (>= 600 mL
   assert.ok(severe.clotOpacity > red.clotOpacity);
   assert.ok(severe.sheenOpacity >= red.sheenOpacity && severe.sheenOpacity <= 0.16);
 });
+
+test('non-finite and out-of-range volumes clamp to finite, in-bounds metrics', () => {
+  const atMin = computePadVisualMetrics(100);
+  for (const bad of [NaN, -Infinity, -500, 0]) {
+    assert.deepEqual(computePadVisualMetrics(bad), atMin);
+  }
+  const atMax = computePadVisualMetrics(1400);
+  assert.deepEqual(computePadVisualMetrics(Infinity), atMax);
+  assert.deepEqual(computePadVisualMetrics(99999), atMax);
+  for (const m of [atMin, atMax, computePadVisualMetrics(650)]) {
+    for (const value of Object.values(m)) {
+      if (typeof value === 'number') assert.ok(Number.isFinite(value));
+      if (typeof value === 'string' && value.startsWith('#')) {
+        assert.match(value, /^#[0-9a-f]{6}$/);
+      }
+    }
+    assert.ok(m.undersideScaleX <= m.stainScaleX);
+    assert.ok(m.penetrationRatioPct >= 0 && m.penetrationRatioPct <= 100);
+  }
+  // Stage boundaries are exact: 300 enters PARTIAL, 651 enters THROUGH.
+  assert.equal(computePadVisualMetrics(299).penetrationStage, 'SURFACE');
+  assert.equal(computePadVisualMetrics(300).penetrationStage, 'PARTIAL');
+  assert.equal(computePadVisualMetrics(650).penetrationStage, 'PARTIAL');
+  assert.equal(computePadVisualMetrics(651).penetrationStage, 'THROUGH');
+});

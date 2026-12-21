@@ -63,7 +63,9 @@ function lerpHexColor(hexA: string, hexB: string, t: number): string {
  * - Penetration stage (SURFACE / PARTIAL / THROUGH) and underside ratio
  */
 export function computePadVisualMetrics(volumeMl: number): PadVisualMetrics {
-  const v = clamp(volumeMl, 100, 1400);
+  // Non-finite volume falls back to the simulator minimum instead of
+  // propagating NaN into scales, opacities and colour strings.
+  const v = clamp(Number.isNaN(volumeMl) ? 100 : volumeMl, 100, 1400);
 
   // Saturating exponential coverage curve: rises briskly through 100-750 mL, plateaus near ~228 cm²
   const maxAreaCm2 = 228;
