@@ -3,9 +3,13 @@ import assert from 'node:assert/strict';
 import {
   ALERT_STATES,
   EMOTIVE_CHECKLIST,
+  SESSION_PRESETS,
   SIMULATOR_PRESETS,
   classifyStateByMidpoint,
+  computePadEstimate,
   computeSimulation,
+  formatMl,
+  summariseSession,
   shouldShowUnderestimationInsight,
 } from './triveni';
 
@@ -87,4 +91,55 @@ test('underestimation insight shows only after guessing AND revealing TRIVENI', 
   assert.equal(shouldShowUnderestimationInsight(true, false), false);
   assert.equal(shouldShowUnderestimationInsight(false, true), false);
   assert.equal(shouldShowUnderestimationInsight(true, true), true);
+});
+
+test('non-finite simulator input never renders NaN or a phantom DARK RED', () => {
+  for (const bad of [NaN, Infinity, -Infinity]) {
+    const res = computeSimulation({ trueVolumeMl: bad, lighting: 'daylight', tilted: false });
+    assert.ok(Number.isFinite(res.lowMl) && Number.isFinite(res.highMl));
+    assert.ok(res.lowMl < res.highMl);
+    assert.doesNotMatch(res.rangeLabel, /NaN|∞/);
+  }
+  assert.equal(
+    computeSimulation({ trueVolumeMl: NaN, lighting: 'daylight', tilted: false }).state.id,
+    'BLUE',
+  );
+  const pad = computePadEstimate(NaN, 'dim', true);
+  assert.ok(Number.isFinite(pad.lowMl) && pad.lowMl < pad.highMl);
+  assert.throws(() => classifyStateByMidpoint(NaN));
+  assert.equal(formatMl(NaN), '—');
+  assert.equal(formatMl(Infinity), '—');
+  assert.equal(formatMl(1234.6), '1,235');
+});
+
+test('session summary ignores invalid pads and returns null when none are valid', () => {
+  assert.equal(summariseSession([], false), null);
+  assert.equal(summariseSession([{ lowMl: NaN, highMl: 100 }], false), null);
+  assert.equal(summariseSession([{ lowMl: 200, highMl: 100 }], false), null);
+  const mixed = summariseSession(
+    [
+      { lowMl: 100, highMl: 140 },
+      { lowMl: NaN, highMl: 999 },
+      { lowMl: -50, highMl: 50 },
+    ],
+    false,
+  );
+  assert.ok(mixed !== null);
+  assert.equal(mixed.padCount, 1);
+  assert.equal(mixed.lowMl, 100);
+  assert.equal(mixed.highMl, 140);
+});
+
+test('session presets land in their labelled state; abnormal vitals bump one level, capped', () => {
+  for (const preset of SESSION_PRESETS) {
+    const pads = preset.padVolumesMl.map((v) => computePadEstimate(v, 'daylight', false));
+    const summary = summariseSession(pads, false);
+    assert.ok(summary !== null);
+    assert.equal(summary.state.id, preset.expectedState, `Preset ${preset.id} state mismatch`);
+    assert.equal(summary.padCount, preset.padVolumesMl.length);
+  }
+  const blue = summariseSession([{ lowMl: 100, highMl: 140 }], true);
+  assert.equal(blue?.state.id, 'AMBER');
+  const capped = summariseSession([{ lowMl: 1100, highMl: 1300 }], true);
+  assert.equal(capped?.state.id, 'DARK_RED');
 });
