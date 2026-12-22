@@ -130,6 +130,36 @@ test('session summary ignores invalid pads and returns null when none are valid'
   assert.equal(mixed.highMl, 140);
 });
 
+test('session summary rejects zero-width pads and fails closed on overflow instead of throwing', () => {
+  // A zero-width pad would render as a single value ("100–100 mL"), breaking
+  // the always-a-range rule; 0–0 must not read as a reassuring BLUE.
+  assert.equal(summariseSession([{ lowMl: 100, highMl: 100 }], false), null);
+  assert.equal(summariseSession([{ lowMl: 0, highMl: 0 }], false), null);
+  const mixed = summariseSession(
+    [
+      { lowMl: 100, highMl: 140 },
+      { lowMl: 500, highMl: 500 },
+    ],
+    false,
+  );
+  assert.ok(mixed !== null);
+  assert.equal(mixed.padCount, 1);
+  assert.ok(mixed.lowMl < mixed.highMl);
+  // Individually finite pads whose sum (or midpoint) overflows must return
+  // null, not throw from classifyStateByMidpoint during render.
+  assert.equal(
+    summariseSession(
+      [
+        { lowMl: 1e308, highMl: 1.1e308 },
+        { lowMl: 1e308, highMl: 1.1e308 },
+      ],
+      false,
+    ),
+    null,
+  );
+  assert.equal(summariseSession([{ lowMl: 1.6e308, highMl: 1.7e308 }], false), null);
+});
+
 test('session presets land in their labelled state; abnormal vitals bump one level, capped', () => {
   for (const preset of SESSION_PRESETS) {
     const pads = preset.padVolumesMl.map((v) => computePadEstimate(v, 'daylight', false));

@@ -264,19 +264,25 @@ export function summariseSession(
   pads: SessionPad[],
   vitalsAbnormal: boolean
 ): SessionSummary | null {
-  // Ignore pads with non-finite, negative, or inverted ranges: they cannot
-  // contribute a trustworthy bound, and NaN must never reach the headline.
+  // Ignore pads with non-finite, negative, inverted, or zero-width ranges:
+  // they cannot contribute a trustworthy bound, a zero-width pad would render
+  // as a single value ("100–100 mL") instead of a range, and NaN must never
+  // reach the headline.
   const validPads = pads.filter(
     (p) =>
       Number.isFinite(p.lowMl) &&
       Number.isFinite(p.highMl) &&
       p.lowMl >= 0 &&
-      p.highMl >= p.lowMl,
+      p.highMl > p.lowMl,
   );
   if (validPads.length === 0) return null;
   const lowMl = validPads.reduce((sum, p) => sum + p.lowMl, 0);
   const highMl = validPads.reduce((sum, p) => sum + p.highMl, 0);
+  // Individually finite pads can still overflow when summed; fail closed
+  // with no summary rather than letting classifyStateByMidpoint throw.
+  if (!Number.isFinite(lowMl) || !Number.isFinite(highMl)) return null;
   const midpointMl = Math.round((lowMl + highMl) / 2);
+  if (!Number.isFinite(midpointMl)) return null;
   let stateId = classifyStateByMidpoint(midpointMl);
   // Shock-index override: abnormal vitals escalate one level regardless of volume.
   if (vitalsAbnormal) {
