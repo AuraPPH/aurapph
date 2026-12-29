@@ -3,12 +3,17 @@ import assert from 'node:assert/strict';
 import {
   ALERT_STATES,
   EMOTIVE_CHECKLIST,
+  PAD_MAX_ML,
+  PAD_MIN_ML,
   SESSION_PRESETS,
+  SIMULATOR_MAX_ML,
+  SIMULATOR_MIN_ML,
   SIMULATOR_PRESETS,
   classifyStateByMidpoint,
   computePadEstimate,
   computeSimulation,
   formatMl,
+  rangeFromVolume,
   summariseSession,
   shouldShowUnderestimationInsight,
 } from './triveni';
@@ -172,4 +177,112 @@ test('session presets land in their labelled state; abnormal vitals bump one lev
   assert.equal(blue?.state.id, 'AMBER');
   const capped = summariseSession([{ lowMl: 1100, highMl: 1300 }], true);
   assert.equal(capped?.state.id, 'DARK_RED');
+});
+
+test('range math: midpoint always inside the range and spread widens per condition', () => {
+  const conditions = [
+    { lighting: 'daylight', tilted: false, spreadPct: 12 },
+    { lighting: 'dim', tilted: false, spreadPct: 17 },
+    { lighting: 'daylight', tilted: true, spreadPct: 18 },
+    { lighting: 'dim', tilted: true, spreadPct: 23 },
+  ] as const;
+  for (const { lighting, tilted, spreadPct } of conditions) {
+    for (let vol = 0; vol <= 1500; vol += 25) {
+      const r = rangeFromVolume(vol, lighting, tilted);
+      assert.ok(r.lowMl < r.highMl, `range must stay open at ${vol} mL`);
+      assert.ok(r.lowMl <= r.midpointMl && r.midpointMl <= r.highMl);
+      assert.equal(r.spreadPct, spreadPct);
+    }
+  }
+  // Zero / negative / non-finite volumes floor at the 50 mL low bound
+  // instead of rendering a negative or NaN range.
+  for (const bad of [0, -200, NaN, Infinity, -Infinity]) {
+    const r = rangeFromVolume(bad, 'daylight', false);
+    assert.equal(r.lowMl, 50);
+    assert.ok(Number.isFinite(r.highMl) && r.highMl > r.lowMl);
+  }
+});
+
+test('pad and simulator inputs clamp to their documented bounds', () => {
+  assert.deepEqual(
+    computePadEstimate(PAD_MIN_ML - 40, 'daylight', false),
+    computePadEstimate(PAD_MIN_ML, 'daylight', false),
+  );
+  assert.deepEqual(
+    computePadEstimate(PAD_MAX_ML + 700, 'daylight', false),
+    computePadEstimate(PAD_MAX_ML, 'daylight', false),
+  );
+  const below = computeSimulation({ trueVolumeMl: 5, lighting: 'daylight', tilted: false });
+  const atMin = computeSimulation({
+    trueVolumeMl: SIMULATOR_MIN_ML,
+    lighting: 'daylight',
+    tilted: false,
+  });
+  assert.deepEqual(below, atMin);
+  const above = computeSimulation({ trueVolumeMl: 99999, lighting: 'daylight', tilted: false });
+  const atMax = computeSimulation({
+    trueVolumeMl: SIMULATOR_MAX_ML,
+    lighting: 'daylight',
+    tilted: false,
+  });
+  assert.deepEqual(above, atMax);
+});
+
+test('preset catalogues are internally consistent', () => {
+  const sessionIds = SESSION_PRESETS.map((p) => p.id);
+  assert.equal(new Set(sessionIds).size, sessionIds.length, 'session preset ids must be unique');
+  for (const preset of SESSION_PRESETS) {
+    assert.ok(preset.padVolumesMl.length >= 2, 'a session preset is a multi-pad ledger');
+    for (const v of preset.padVolumesMl) {
+      assert.ok(v >= PAD_MIN_ML && v <= PAD_MAX_ML, `${preset.id} pad ${v} outside pad bounds`);
+    }
+  }
+  const simIds = SIMULATOR_PRESETS.map((p) => p.id);
+  assert.equal(new Set(simIds).size, simIds.length, 'simulator preset ids must be unique');
+  for (const preset of SIMULATOR_PRESETS) {
+    assert.ok(preset.volumeMl >= SIMULATOR_MIN_ML && preset.volumeMl <= SIMULATOR_MAX_ML);
+  }
+});
+
+test('checklist steps are sequential, uniquely keyed, and bilingual', () => {
+  const ids = EMOTIVE_CHECKLIST.map((item) => item.id);
+  assert.equal(new Set(ids).size, ids.length);
+  EMOTIVE_CHECKLIST.forEach((item, i) => {
+    assert.equal(item.step, String(i + 1).padStart(2, '0'));
+    assert.ok(item.en.length > 0 && item.hi.length > 0 && item.detailEn.length > 0);
+  });
+});
+
+test('every alert state pairs a readable text colour with its background', () => {
+  const luminance = (hex: string): number => {
+    const channel = (i: number): number => {
+      const c = parseInt(hex.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    };
+    return 0.2126 * channel(1) + 0.7152 * channel(3) + 0.0722 * channel(5);
+  };
+  for (const meta of Object.values(ALERT_STATES)) {
+    const [lighter, darker] = [luminance(meta.colorHex), luminance(meta.textColorHex)].sort(
+      (a, b) => b - a,
+    );
+    const contrast = (lighter + 0.05) / (darker + 0.05);
+    assert.ok(contrast >= 4.5, `${meta.id} contrast ${contrast.toFixed(2)} below WCAG AA 4.5`);
+    assert.ok(meta.labelHi.length > 0 && meta.sublineHi.length > 0, `${meta.id} missing Hindi`);
+  }
+});
+
+test('session summary is order-independent and vitals override reveals the checklist', () => {
+  const pads = [
+    { lowMl: 90, highMl: 110 },
+    { lowMl: 140, highMl: 170 },
+    { lowMl: 60, highMl: 80 },
+  ];
+  assert.deepEqual(summariseSession(pads, false), summariseSession([...pads].reverse(), false));
+  const calm = summariseSession(pads, false);
+  assert.equal(calm?.state.id, 'BLUE');
+  assert.equal(calm?.showChecklist, false);
+  const escalated = summariseSession(pads, true);
+  assert.equal(escalated?.state.id, 'AMBER');
+  assert.equal(escalated?.showChecklist, true);
+  assert.equal(escalated?.rangeLabel, calm?.rangeLabel, 'vitals change state, never the range');
 });
