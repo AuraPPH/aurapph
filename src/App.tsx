@@ -105,10 +105,17 @@ export default function App() {
 
   return (
     <div id="top" className="min-h-screen bg-[#F4F2EC] text-[#141716]">
+      {/* Keyboard users can jump past the sticky header straight to content. */}
+      <a
+        href="#main-content"
+        className="sr-only focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-50 focus:min-h-[44px] focus:px-4 focus:inline-flex focus:items-center focus:bg-[#141716] focus:text-[#F4F2EC] font-mono text-xs tracking-[0.08em] uppercase"
+      >
+        Skip to main content
+      </a>
       {/* 1. Top Bar */}
       <TopBar />
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         {/* 2. Hero */}
         <section className="pt-8 sm:pt-10 pb-14 sm:pb-16 border-b border-[#CFCAC0]">
           <div className="max-w-[1200px] mx-auto px-4 sm:px-6">

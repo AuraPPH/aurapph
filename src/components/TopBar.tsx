@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 const NAV_LINKS = [
   { href: '#problem', label: 'Problem' },
@@ -10,6 +10,21 @@ const NAV_LINKS = [
 
 export const TopBar: React.FC = () => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const toggleRef = useRef<HTMLButtonElement | null>(null);
+
+  // Escape closes the drawer and returns focus to its toggle, matching
+  // the disclosure pattern keyboard users expect.
+  useEffect(() => {
+    if (!mobileMenuOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setMobileMenuOpen(false);
+        toggleRef.current?.focus();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [mobileMenuOpen]);
 
   return (
     <header className="sticky top-0 z-40 bg-[#F4F2EC] border-b border-[#CFCAC0]">
@@ -52,9 +67,11 @@ export const TopBar: React.FC = () => {
             APK Roadmap
           </a>
           <button
+            ref={toggleRef}
             type="button"
             onClick={() => setMobileMenuOpen((prev) => !prev)}
             aria-expanded={mobileMenuOpen}
+            aria-controls="mobile-navigation"
             aria-label="Toggle navigation menu"
             className="md:hidden min-h-[44px] min-w-[44px] inline-flex items-center justify-center border border-[#CFCAC0] text-[#141716] cursor-pointer shrink-0"
           >
@@ -80,6 +97,7 @@ export const TopBar: React.FC = () => {
       {/* Mobile navigation drawer */}
       {mobileMenuOpen && (
         <nav
+          id="mobile-navigation"
           aria-label="Mobile navigation"
           className="md:hidden border-t border-[#CFCAC0] bg-[#EAE6DC] px-4 py-2"
         >
