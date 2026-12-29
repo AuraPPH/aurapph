@@ -1,4 +1,4 @@
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useId, useRef } from 'react';
 
 interface ModalProps {
   open: boolean;
@@ -18,14 +18,44 @@ export const Modal: React.FC<ModalProps> = ({
   children,
 }) => {
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
+  const panelRef = useRef<HTMLDivElement | null>(null);
+  // Unique per instance: several modals exist on the page, and a shared
+  // hard-coded title id would make aria-labelledby ambiguous.
+  const titleId = useId();
 
   useEffect(() => {
     if (!open) return;
+
+    // Remember the opener so focus returns there on close instead of
+    // being dropped at the top of the document.
+    const previouslyFocused =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
 
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault();
         onClose();
+        return;
+      }
+      if (event.key !== 'Tab' || !panelRef.current) return;
+      // aria-modal promises the background is inert, so Tab must cycle
+      // inside the panel rather than escaping to the page behind it.
+      const focusable = panelRef.current.querySelectorAll<HTMLElement>(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), ' +
+          'textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      );
+      if (focusable.length === 0) {
+        event.preventDefault();
+        return;
+      }
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (event.shiftKey && document.activeElement === first) {
+        event.preventDefault();
+        last.focus();
+      } else if (!event.shiftKey && document.activeElement === last) {
+        event.preventDefault();
+        first.focus();
       }
     };
 
@@ -37,6 +67,7 @@ export const Modal: React.FC<ModalProps> = ({
     return () => {
       document.body.style.overflow = prevOverflow;
       window.removeEventListener('keydown', handleKeyDown);
+      previouslyFocused?.focus();
     };
   }, [open, onClose]);
 
@@ -47,7 +78,7 @@ export const Modal: React.FC<ModalProps> = ({
       className="fixed inset-0 z-50 flex items-center justify-center bg-[#141716]/75 p-4"
       role="dialog"
       aria-modal="true"
-      aria-labelledby="aurapph-modal-title"
+      aria-labelledby={titleId}
       onClick={(e) => {
         if (e.target === e.currentTarget) {
           onClose();
@@ -55,6 +86,7 @@ export const Modal: React.FC<ModalProps> = ({
       }}
     >
       <div
+        ref={panelRef}
         className={`w-full max-w-2xl border max-h-[88vh] flex flex-col ${
           dark
             ? 'bg-[#0F1B1C] text-[#F4F2EC] border-[#263638]'
@@ -76,7 +108,7 @@ export const Modal: React.FC<ModalProps> = ({
                 {eyebrow}
               </p>
             )}
-            <h3 id="aurapph-modal-title" className="font-serif text-2xl leading-tight font-normal">
+            <h3 id={titleId} className="font-serif text-2xl leading-tight font-normal">
               {title}
             </h3>
           </div>
