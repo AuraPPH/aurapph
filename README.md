@@ -49,3 +49,13 @@ AI Studio source app: https://aistudio.google.com/apps/70b40759-e940-48be-816d-a
 
 *Student research prototype. Not a certified medical device. Does not replace clinical judgement.*
 *Sources: WHO PPH fact sheet · E-MOTIVE trial, NEJM 2023 · SRS 2020–22 MMR bulletin.*
+
+## Contributors wanted
+
+New contributors are welcome. Start with a
+[good first issue](https://github.com/AuraPPH/aurapph/labels/good%20first%20issue),
+comment on it to claim it, then fork and open one focused PR.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup, verification, and the
+non-negotiable safety rules. Maintainers aim to respond within 48 hours.
+Pad-free synthetic data only: no patient data, no real pad photos, and no
+clinical claims.
